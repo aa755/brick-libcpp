@@ -211,6 +211,17 @@ NES.Begin std.
           Observe [| cap = 0 |] (spineR q size {| base_pointer := nullptr ; capacity := cap |} ).
       #[global] Declare Instance obs_splineR_array_spine q size st :
           Observe (pureR (array_spine ty (base_pointer st) q 0 (rangeZ 0 size) size)) (spineR q size st).
+      (** A positive-capacity backing buffer allocated via
+          [std::allocator<T>::allocate(n)] creates an array object [T[capacity]]
+          in the storage without starting element lifetimes
+          (<https://eel.is/c++draft/allocator.members#5>). Exposing this array
+          [type_ptr] lets callers derive flat byte-level typing across the
+          buffer (e.g. via [type_ptr_obj_repr_byte]). *)
+      #[global] Declare Instance spineR_array_witness q size st :
+          Observe
+            (pureR ([| (0 < capacity st)%Z |] -*
+                    type_ptr (Tarray ty (Z.to_N (capacity st))) (base_pointer st)))
+            (spineR q size st).
     End spineR_props.
 
     Module iterator.
@@ -588,6 +599,22 @@ NES.Begin std.
         #[global] Arguments subscript : simpl never.
         Definition SpecFor_subscript := RegisterSpec (@subscript).
         #[global] Existing Instance SpecFor_subscript.
+
+        (** In-bounds [std::vector::at] for both [const] and mutable vectors.
+            The out-of-bounds [std::out_of_range] exception path is omitted;
+            callers must prove [0 <= i < size]. *)
+        Definition at_ `{!IsAllocator alloc_ty} c :=
+          let qf := function_qualifiers.mk c false Prvalue in
+          specify.template.method vector "at" qf (Tref (Tconst_if c ty)) [size_type] $
+            \this this
+            \arg{i} "i" (Vint i)
+            \prepost{q size st} this |-> spineR q size st
+            \require 0 ≤ i < size
+            \post[Vref (base_pointer st .[ ty ! i])] emp .
+        #[global] Hint Opaque at_ : sl_opacity.
+        #[global] Arguments at_ : simpl never.
+        Definition SpecFor_at_ := RegisterSpec (@at_).
+        #[global] Existing Instance SpecFor_at_.
 
         Definition push_back_copy :=
           let qf := function_qualifiers.N in
