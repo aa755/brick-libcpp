@@ -211,18 +211,27 @@ NES.Begin std.
           Observe [| cap = 0 |] (spineR q size {| base_pointer := nullptr ; capacity := cap |} ).
       #[global] Declare Instance obs_splineR_array_spine q size st :
           Observe (pureR (array_spine ty (base_pointer st) q 0 (rangeZ 0 size) size)) (spineR q size st).
-      (** A positive-capacity backing buffer allocated via
-          [std::allocator<T>::allocate(n)] creates an array object [T[capacity]]
-          in the storage without starting element lifetimes
-          (<https://eel.is/c++draft/allocator.members#5>). Exposing this array
-          [type_ptr] lets callers derive flat byte-level typing across the
-          buffer (e.g. via [type_ptr_obj_repr_byte]). *)
+    End spineR_props.
+
+    Section spineR_default_alloc_props.
+      Context `{Σ : cpp_logic} {σ : genv}.
+      Context (ty : type).
+
+      (** A positive-capacity backing buffer allocated via the default
+          [std::allocator<T>::allocate(n)] creates an array object
+          [T[capacity]] in the storage without starting element lifetimes
+          (<https://eel.is/c++draft/allocator.members#5>). Restricted to
+          [std::allocator<T>] because arbitrary custom allocators are not
+          required to provide the same implicit array-creation guarantee.
+          [type_ptr] is pure typing metadata and does not grant element
+          ownership or start element lifetimes in unused capacity
+          ([size <= i < capacity]). *)
       #[global] Declare Instance spineR_array_witness q size st :
           Observe
             (pureR ([| (0 < capacity st)%Z |] -*
                     type_ptr (Tarray ty (Z.to_N (capacity st))) (base_pointer st)))
-            (spineR q size st).
-    End spineR_props.
+            (spineR ty (std.allocator.T ty) q size st).
+    End spineR_default_alloc_props.
 
     Module iterator.
       Import skylabs.brick.libstdcpp.iterator.spec.

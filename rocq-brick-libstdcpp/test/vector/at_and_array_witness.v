@@ -60,4 +60,66 @@ Section with_cpp.
       with "Hs") as "#Hw".
     iFrame "Hs". rewrite _at_pureR. by iApply "Hw".
   Qed.
+
+  (** Empty vector with positive reserved capacity ([size = 0 < capacity]):
+      exposes [type_ptr (Tarray Tint capacity)] across the reserved buffer
+      without inferring any element ownership in the unused capacity. *)
+  Lemma spineR_empty_reserved_array_type (vp : ptr) q st :
+    std.vector.capacity st = 8%Z ->
+    vp |-> std.vector.spineR Tint (std.allocator.T Tint) q 0 st
+    |-- type_ptr (Tarray Tint 8) (std.vector.base_pointer st) **
+        vp |-> std.vector.spineR Tint (std.allocator.T Tint) q 0 st.
+  Proof.
+    intros Hcap.
+    have Hpos : (0 < std.vector.capacity st)%Z by lia.
+    replace 8%N with (Z.to_N (std.vector.capacity st)) by lia.
+    exact (spineR_buffer_array_type vp q 0 st Hpos).
+  Qed.
+
+  (** Non-empty vector with excess capacity ([size = 2 < capacity = 8]):
+      [type_ptr] covers the full backing capacity [Tint[8]] while element
+      ownership remains strictly limited to the [2] initialized elements. *)
+  Lemma vector_excess_capacity_array_type (vp : ptr) q st a b :
+    std.vector.capacity st = 8%Z ->
+    vp |-> std.vector.R_cap Tint q 2 st [a; b]
+    |-- type_ptr (Tarray Tint 8) (std.vector.base_pointer st) **
+        vp |-> std.vector.R_cap Tint q 2 st [a; b].
+  Proof.
+    intros Hcap.
+    have Hpos : (0 < std.vector.capacity st)%Z by lia.
+    iIntros "Hv".
+    rewrite !_at_sep.
+    iDestruct "Hv" as "[Hspine Helems]".
+    iDestruct (spineR_buffer_array_type vp q 2 st Hpos with "Hspine") as "[#Harr Hspine]".
+    replace (Z.to_N (std.vector.capacity st)) with 8%N by lia.
+    iFrame "Harr Hspine Helems".
+  Qed.
+
+  (** Zero-capacity boundary: a null backing pointer implies [capacity = 0],
+      so the [0 < capacity] guard of [spineR_array_witness] is unsatisfiable. *)
+  Lemma spineR_zero_capacity_guard (vp : ptr) q size cap :
+    vp |-> std.vector.spineR Tint (std.allocator.T Tint) q size
+             {| std.vector.base_pointer := nullptr; std.vector.capacity := cap |}
+    |-- [| cap = 0%Z /\ ~ (0 < cap)%Z |] **
+        vp |-> std.vector.spineR Tint (std.allocator.T Tint) q size
+                 {| std.vector.base_pointer := nullptr; std.vector.capacity := cap |}.
+  Proof.
+    iIntros "Hs".
+    iDestruct (observe [| cap = 0%Z |] with "Hs") as %Hcap.
+    iFrame "Hs". iPureIntro. lia.
+  Qed.
+
+  (** Positive control: typeclass search finds [spineR_array_witness] for
+      the default allocator [std::allocator<int>]. *)
+  Succeed Example spineR_default_alloc_has_witness q size st :
+    Observe (pureR ([| (0 < std.vector.capacity st)%Z |] -*
+      type_ptr (Tarray Tint (Z.to_N (std.vector.capacity st))) (std.vector.base_pointer st)))
+      (std.vector.spineR Tint (std.allocator.T Tint) q size st) := _.
+
+  (** Negative scope test: typeclass search fails to synthesize
+      [spineR_array_witness] for an arbitrary custom allocator type. *)
+  Fail Example spineR_custom_alloc_no_witness (alloc_ty : type) q size st :
+    Observe (pureR ([| (0 < std.vector.capacity st)%Z |] -*
+      type_ptr (Tarray Tint (Z.to_N (std.vector.capacity st))) (std.vector.base_pointer st)))
+      (std.vector.spineR Tint alloc_ty q size st) := _.
 End with_cpp.

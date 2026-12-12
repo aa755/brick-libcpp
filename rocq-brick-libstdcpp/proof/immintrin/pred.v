@@ -135,6 +135,7 @@ End with_cpp.
   vec256_wf_shuffle
   vec256_wf_blendv
   vec256_wf_and
+  vec256_wf_andnot
   vec256_wf_or
   vec256_wf_xor
   vec128_wf_castsi256_si128
