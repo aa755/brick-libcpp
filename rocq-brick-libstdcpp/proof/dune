@@ -15,7 +15,8 @@
   rocq-skylabs-brick
   rocq-skylabs-brick-cpp-prog
   rocq-skylabs-auto-core
-  rocq-skylabs-auto-cpp))
+  rocq-skylabs-auto-cpp
+  rocq-skylabs-cpp-stdlib))
 (include dune.inc)
 
 ; Expose the existing configuration once for configured inline quotations in
